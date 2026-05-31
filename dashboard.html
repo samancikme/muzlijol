@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="kaa">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jol jaǵdayı monitoringi</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Distinctive technical typeface for a control-room feel -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #0a0e14;
+      --panel: #121821;
+      --panel-edge: #1f2733;
+      --ink: #e6edf3;
+      --muted: #6b7787;
+      --safe: #34d399;
+      --safe-glow: rgba(52, 211, 153, 0.25);
+      --danger: #ef4444;
+      --danger-glow: rgba(239, 68, 68, 0.45);
+    }
+
+    * { -webkit-tap-highlight-color: transparent; }
+
+    body {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      background: var(--bg);
+      color: var(--ink);
+      background-image:
+        linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+      background-size: 44px 44px;
+      transition: background-color 0.4s ease;
+    }
+
+    .display-font { font-family: 'Space Grotesk', sans-serif; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--panel-edge);
+      border-radius: 1rem;
+      transition: border-color 0.4s ease, box-shadow 0.4s ease, transform 0.2s ease;
+    }
+    .card:hover { transform: translateY(-2px); }
+
+    .state-safe {
+      border-color: rgba(52, 211, 153, 0.4);
+      box-shadow: 0 0 0 1px var(--safe-glow), 0 12px 40px -12px var(--safe-glow);
+    }
+    .state-danger {
+      border-color: var(--danger) !important;
+      box-shadow: 0 0 0 2px var(--danger), 0 0 50px -8px var(--danger-glow) !important;
+      animation: pulseDanger 1s ease-in-out infinite;
+    }
+    @keyframes pulseDanger {
+      0%, 100% { box-shadow: 0 0 0 2px var(--danger), 0 0 30px -10px var(--danger-glow); }
+      50%      { box-shadow: 0 0 0 3px var(--danger), 0 0 70px 0px var(--danger-glow); }
+    }
+
+    body.danger-mode { background-color: #1a0808; }
+
+    .pulse-dot {
+      width: 11px; height: 11px; border-radius: 9999px;
+      background: var(--safe); box-shadow: 0 0 12px var(--safe);
+    }
+    .pulse-dot.danger {
+      background: var(--danger); box-shadow: 0 0 16px var(--danger);
+      animation: blink 0.7s steps(2, start) infinite;
+    }
+    @keyframes blink { 50% { opacity: 0.2; } }
+
+    .warn-icon { animation: shake 0.6s ease-in-out infinite; }
+    @keyframes shake {
+      0%, 100% { transform: rotate(0deg); }
+      25% { transform: rotate(-7deg); }
+      75% { transform: rotate(7deg); }
+    }
+
+    /* Range sliders styled to match the theme */
+    input[type=range] {
+      -webkit-appearance: none; appearance: none;
+      height: 6px; border-radius: 9999px; background: var(--panel-edge); outline: none;
+    }
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 20px; height: 20px; border-radius: 9999px;
+      background: var(--ink); cursor: pointer; border: 3px solid var(--bg);
+      box-shadow: 0 0 0 1px var(--panel-edge);
+    }
+    input[type=range]::-moz-range-thumb {
+      width: 20px; height: 20px; border-radius: 9999px;
+      background: var(--ink); cursor: pointer; border: 3px solid var(--bg);
+    }
+  </style>
+</head>
+
+<body class="min-h-screen antialiased">
+  <main class="max-w-5xl mx-auto px-5 py-10 md:py-16">
+
+    <!-- Header -->
+    <header class="flex items-start justify-between gap-4 mb-10">
+      <div>
+        <p class="text-xs tracking-[0.3em] text-[var(--muted)] uppercase mb-2">ESP32 · DHT11 · Water Sensor</p>
+        <h1 class="display-font text-3xl md:text-5xl font-bold leading-tight">Jol jaǵdayı monitoringi</h1>
+      </div>
+      <div class="flex items-center gap-2 shrink-0 mt-2">
+        <span id="liveDot" class="pulse-dot"></span>
+        <span id="liveText" class="text-xs text-[var(--muted)]">LIVE</span>
+      </div>
+    </header>
+
+    <!-- Status banner -->
+    <section id="statusBanner" class="card state-safe px-6 py-7 md:py-9 mb-8 flex items-center gap-5">
+      <span id="statusIcon" class="text-4xl md:text-5xl">✅</span>
+      <div>
+        <p class="text-xs tracking-[0.25em] text-[var(--muted)] uppercase mb-1">Status</p>
+        <p id="statusText" class="display-font text-xl md:text-3xl font-bold leading-snug">Status: Qáwipsiz</p>
+      </div>
+    </section>
+
+    <!-- Metric cards -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+      <!-- Temperature -->
+      <article class="card px-6 py-7">
+        <div class="flex items-center justify-between mb-4">
+          <p class="text-sm tracking-wide text-[var(--muted)] uppercase">Temperatura</p>
+          <span class="text-2xl">🌡️</span>
+        </div>
+        <p class="display-font text-5xl md:text-6xl font-bold">
+          <span id="tempValue">--</span><span class="text-2xl text-[var(--muted)] ml-1">°C</span>
+        </p>
+      </article>
+
+      <!-- Water level -->
+      <article class="card px-6 py-7">
+        <div class="flex items-center justify-between mb-4">
+          <p class="text-sm tracking-wide text-[var(--muted)] uppercase">Iǵallıq dárejesi</p>
+          <span class="text-2xl">💧</span>
+        </div>
+        <p class="display-font text-5xl md:text-6xl font-bold">
+          <span id="waterValue">--</span>
+        </p>
+        <div class="mt-4 h-2 rounded-full bg-[var(--panel-edge)] overflow-hidden">
+          <div id="waterBar" class="h-full rounded-full bg-[var(--safe)] transition-all duration-500" style="width:0%"></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Manual demo controls (standalone mode only) -->
+    <section class="card px-6 py-7 mt-8">
+      <div class="flex items-center justify-between mb-5">
+        <p class="text-sm tracking-wide text-[var(--muted)] uppercase">Sınaq basqarıwı (demo)</p>
+        <label class="flex items-center gap-2 text-xs text-[var(--muted)] cursor-pointer select-none">
+          <input id="autoToggle" type="checkbox" checked class="accent-[var(--safe)]" />
+          Avtomat simulyatsiya
+        </label>
+      </div>
+
+      <div class="space-y-6">
+        <div>
+          <div class="flex justify-between text-sm mb-2">
+            <span>Temperatura</span>
+            <span id="tempCtrlLabel" class="text-[var(--muted)]">0.0 °C</span>
+          </div>
+          <input id="tempCtrl" type="range" min="-10" max="20" step="0.1" value="6" class="w-full" />
+        </div>
+        <div>
+          <div class="flex justify-between text-sm mb-2">
+            <span>Iǵallıq dárejesi</span>
+            <span id="waterCtrlLabel" class="text-[var(--muted)]">0</span>
+          </div>
+          <input id="waterCtrl" type="range" min="0" max="4095" step="1" value="200" class="w-full" />
+        </div>
+      </div>
+    </section>
+
+    <footer class="mt-10 text-center text-xs text-[var(--muted)]">
+      Sońǵı jańalanıw: <span id="lastUpdate">—</span>
+    </footer>
+  </main>
+
+  <script>
+  // ====================================================================
+    //  CONFIG
+    // ====================================================================
+    const USE_LIVE_FEED = true; // SINAQ REJIMINEN HAQIYQIY REJIMGE ÓTIW
+    
+    // Blynk ma'lumotlari
+    const BLYNK_TOKEN = "rOkXlgbEp1e0tDPssIa8bhWzragPhcmm"; 
+    // Blynk API manzili (V1 - temperatura, V2 - suv datchigi dep esaplaymiz)
+    const LIVE_URL = `https://blynk.cloud/external/api/get?token=${BLYNK_TOKEN}&V1&V2`;
+    // ---- Business logic threshold ----
+    const TEMP_LIMIT  = 2.0;     // °C
+    const WATER_LIMIT = 500;     // raw analog value
+    const WATER_MAX   = 4095;    // ESP32 ADC full scale (for the progress bar)
+
+    const els = {
+      body:        document.body,
+      banner:      document.getElementById('statusBanner'),
+      icon:        document.getElementById('statusIcon'),
+      statusText:  document.getElementById('statusText'),
+      temp:        document.getElementById('tempValue'),
+      water:       document.getElementById('waterValue'),
+      waterBar:    document.getElementById('waterBar'),
+      lastUpdate:  document.getElementById('lastUpdate'),
+      liveDot:     document.getElementById('liveDot'),
+      liveText:    document.getElementById('liveText'),
+      tempCtrl:    document.getElementById('tempCtrl'),
+      waterCtrl:   document.getElementById('waterCtrl'),
+      tempCtrlLabel:  document.getElementById('tempCtrlLabel'),
+      waterCtrlLabel: document.getElementById('waterCtrlLabel'),
+      autoToggle:  document.getElementById('autoToggle'),
+    };
+
+    function setDanger() {
+      els.banner.classList.remove('state-safe');
+      els.banner.classList.add('state-danger');
+      els.body.classList.add('danger-mode');
+      els.icon.textContent = '⚠️';
+      els.icon.classList.add('warn-icon');
+      els.statusText.textContent = 'QÁWIP: JOLDA MUZLAW QÁWPI BAR!';
+      els.statusText.style.color = 'var(--danger)';
+      els.waterBar.style.background = 'var(--danger)';
+      els.liveDot.classList.add('danger');
+    }
+
+    function setSafe() {
+      els.banner.classList.remove('state-danger');
+      els.banner.classList.add('state-safe');
+      els.body.classList.remove('danger-mode');
+      els.icon.textContent = '✅';
+      els.icon.classList.remove('warn-icon');
+      els.statusText.textContent = 'Status: Qáwipsiz';
+      els.statusText.style.color = 'var(--ink)';
+      els.waterBar.style.background = 'var(--safe)';
+      els.liveDot.classList.remove('danger');
+    }
+
+    function markOnline(ok) {
+      els.liveText.textContent = ok ? 'LIVE' : 'BAYLANÍS JOQ';
+      els.liveText.classList.toggle('text-[var(--danger)]', !ok);
+    }
+
+    // Render a {temp, water} reading to the DOM + apply the danger rule.
+    function render(temp, water) {
+      els.temp.textContent  = Number(temp).toFixed(1);
+      els.water.textContent = water;
+
+      const pct = Math.max(0, Math.min(100, (water / WATER_MAX) * 100));
+      els.waterBar.style.width = pct + '%';
+
+      // ---- Core rule: ice danger if cold AND wet ----
+      if (temp <= TEMP_LIMIT && water > WATER_LIMIT) {
+        setDanger();
+      } else {
+        setSafe();
+      }
+
+      els.lastUpdate.textContent = new Date().toLocaleTimeString();
+    }
+
+    // ====================================================================
+    //  DATA SOURCE A — live backend (optional)
+    // ====================================================================
+    async function pollLive() {
+      try {
+        const res = await fetch(LIVE_URL, { cache: 'no-store' });
+        if (!res.ok) throw new Error('Blynk ulanish xatosi');
+        
+        const d = await res.json(); // Blynk'dan kelgen JSON: { "V1": 22.5, "V2": 450 }
+        
+        markOnline(true);
+        
+        // Blynk pinlaridan ma'lumotni o'qish
+        const currentTemp  = d.V1; 
+        const currentWater = d.V2;
+
+        if (currentTemp === undefined || currentWater === undefined) {
+          els.lastUpdate.textContent = 'Pin maǵlıwmatı tabılmadı…';
+          return;
+        }
+
+        render(currentTemp, currentWater);
+      } catch (e) {
+        markOnline(false);
+        console.error("Xatolik:", e);
+      }
+    }
+
+    // ====================================================================
+    //  DATA SOURCE B — standalone simulator (default)
+    // ====================================================================
+    // A slow random walk that occasionally drifts into freezing + wet
+    // conditions so you can see the warning trigger on its own.
+    let simTemp = 6.0, simWater = 200;
+    function stepSimulator() {
+      simTemp  += (Math.random() - 0.5) * 1.6;
+      simWater += (Math.random() - 0.5) * 400;
+      simTemp   = Math.max(-10, Math.min(20, simTemp));
+      simWater  = Math.max(0, Math.min(WATER_MAX, Math.round(simWater)));
+      // keep the sliders in sync with the simulation
+      els.tempCtrl.value  = simTemp;
+      els.waterCtrl.value = simWater;
+      syncCtrlLabels();
+      render(simTemp, simWater);
+    }
+
+    function syncCtrlLabels() {
+      els.tempCtrlLabel.textContent  = Number(els.tempCtrl.value).toFixed(1) + ' °C';
+      els.waterCtrlLabel.textContent = els.waterCtrl.value;
+    }
+
+    function renderFromSliders() {
+      syncCtrlLabels();
+      render(parseFloat(els.tempCtrl.value), parseInt(els.waterCtrl.value, 10));
+    }
+
+    // Moving a slider switches off auto-simulation so you stay in control.
+    els.tempCtrl.addEventListener('input', () => { els.autoToggle.checked = false; renderFromSliders(); });
+    els.waterCtrl.addEventListener('input', () => { els.autoToggle.checked = false; renderFromSliders(); });
+
+    // ====================================================================
+    //  MAIN LOOP — every 2 seconds, per spec
+    // ====================================================================
+    function tick() {
+      if (USE_LIVE_FEED) {
+        pollLive();
+      } else if (els.autoToggle.checked) {
+        stepSimulator();
+      }
+      // if auto is off in standalone mode, the sliders drive the display
+    }
+
+    markOnline(true);
+    syncCtrlLabels();
+    renderFromSliders();   // initial paint
+    setInterval(tick, 2000);
+  </script>
+</body>
+</html>
