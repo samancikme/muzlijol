@@ -5,10 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Jol jaǵdayı monitoringi</title>
 
-  <!-- Tailwind CSS via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
 
-  <!-- Distinctive technical typeface for a control-room feel -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
@@ -103,7 +101,6 @@
 <body class="min-h-screen antialiased">
   <main class="max-w-5xl mx-auto px-5 py-10 md:py-16">
 
-    <!-- Header -->
     <header class="flex items-start justify-between gap-4 mb-10">
       <div>
         <p class="text-xs tracking-[0.3em] text-[var(--muted)] uppercase mb-2">ESP32 · DHT11 · Water Sensor</p>
@@ -115,7 +112,6 @@
       </div>
     </header>
 
-    <!-- Status banner -->
     <section id="statusBanner" class="card state-safe px-6 py-7 md:py-9 mb-8 flex items-center gap-5">
       <span id="statusIcon" class="text-4xl md:text-5xl">✅</span>
       <div>
@@ -124,9 +120,7 @@
       </div>
     </section>
 
-    <!-- Metric cards -->
     <section class="grid grid-cols-1 sm:grid-cols-2 gap-5">
-      <!-- Temperature -->
       <article class="card px-6 py-7">
         <div class="flex items-center justify-between mb-4">
           <p class="text-sm tracking-wide text-[var(--muted)] uppercase">Temperatura</p>
@@ -137,14 +131,13 @@
         </p>
       </article>
 
-      <!-- Water level -->
       <article class="card px-6 py-7">
         <div class="flex items-center justify-between mb-4">
           <p class="text-sm tracking-wide text-[var(--muted)] uppercase">Iǵallıq dárejesi</p>
           <span class="text-2xl"> % 💧</span>
         </div>
         <p class="display-font text-5xl md:text-6xl font-bold">
-          <span id="waterValue">--</span>
+          <span id="waterValue">--</span><span class="text-2xl text-[var(--muted)] ml-1">%</span>
         </p>
         <div class="mt-4 h-2 rounded-full bg-[var(--panel-edge)] overflow-hidden">
           <div id="waterBar" class="h-full rounded-full bg-[var(--safe)] transition-all duration-500" style="width:0%"></div>
@@ -152,7 +145,6 @@
       </article>
     </section>
 
-    <!-- Manual demo controls (standalone mode only) -->
     <section class="card px-6 py-7 mt-8">
       <div class="flex items-center justify-between mb-5">
         <p class="text-sm tracking-wide text-[var(--muted)] uppercase">Sınaq basqarıwı (demo)</p>
@@ -173,7 +165,7 @@
         <div>
           <div class="flex justify-between text-sm mb-2">
             <span>Iǵallıq dárejesi</span>
-            <span id="waterCtrlLabel" class="text-[var(--muted)]">0</span>
+            <span id="waterCtrlLabel" class="text-[var(--muted)]">0%</span>
           </div>
           <input id="waterCtrl" type="range" min="0" max="4095" step="1" value="200" class="w-full" />
         </div>
@@ -250,9 +242,13 @@
     // Render a {temp, water} reading to the DOM + apply the danger rule.
     function render(temp, water) {
       els.temp.textContent  = Number(temp).toFixed(1);
-      els.water.textContent = water;
 
+      // Foizni hisoblash (0-100%)
       const pct = Math.max(0, Math.min(100, (water / WATER_MAX) * 100));
+      
+      // Ekranga raw qiymat o'rniga foizni chiqarish (yaxlitlab)
+      els.water.textContent = Math.round(pct);
+      
       els.waterBar.style.width = pct + '%';
 
       // ---- Core rule: ice danger if cold AND wet ----
@@ -313,7 +309,11 @@
 
     function syncCtrlLabels() {
       els.tempCtrlLabel.textContent  = Number(els.tempCtrl.value).toFixed(1) + ' °C';
-      els.waterCtrlLabel.textContent = els.waterCtrl.value;
+      
+      // Slayder yorlig'ini ham foizda ko'rsatish
+      const waterRaw = els.waterCtrl.value;
+      const waterPct = Math.max(0, Math.min(100, (waterRaw / WATER_MAX) * 100));
+      els.waterCtrlLabel.textContent = Math.round(waterPct) + '%';
     }
 
     function renderFromSliders() {
